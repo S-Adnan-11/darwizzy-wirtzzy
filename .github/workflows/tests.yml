@@ -1,0 +1,73 @@
+name: Functional CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package and CLI (${{ matrix.runtime.label }}, Python ${{ matrix.runtime.python }}, ${{ matrix.mode }})
+    runs-on: ${{ matrix.runtime.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime:
+          - {os: ubuntu-24.04, label: Ubuntu, python: '3.15', constraints: ''}
+          - {os: windows-2025, label: Windows, python: '3.15', constraints: requirements-model-win-py315.txt}
+          - {os: ubuntu-24.04, label: Ubuntu, python: '3.11', constraints: ''}
+        mode: [base, model]
+    defaults:
+      run:
+        shell: bash
+    env:
+      INSTALL_MODE: ${{ matrix.mode }}
+      MODEL_CONSTRAINTS: ${{ matrix.runtime.constraints }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.runtime.python }}
+          architecture: x64
+      - name: Create separate source and wheel environments
+        run: |
+          python -m venv "$RUNNER_TEMP/source-env"
+          python -m venv "$RUNNER_TEMP/wheel-env"
+          python - <<'PY' >> "$GITHUB_ENV"
+          import os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          executable = 'Scripts/python.exe' if os.name == 'nt' else 'bin/python'
+          for name in ('source', 'wheel'):
+              print(f'{name.upper()}_PYTHON={root / (name + "-env") / executable}')
+          PY
+      - name: Build and install the wheel
+        run: |
+          "$SOURCE_PYTHON" -m pip wheel --no-deps --wheel-dir dist .
+          wheels=(dist/*.whl)
+          test "${#wheels[@]}" -eq 1
+          extra=''
+          constraints=()
+          if [[ "$INSTALL_MODE" == model ]]; then
+            extra='[model]'
+            if [[ -n "$MODEL_CONSTRAINTS" ]]; then
+              constraints=(--constraint "$MODEL_CONSTRAINTS")
+            fi
+          fi
+          for interpreter in "$SOURCE_PYTHON" "$WHEEL_PYTHON"; do
+            "$interpreter" -m pip install --only-binary=:all: "${constraints[@]}" "${wheels[0]}$extra"
+            "$interpreter" -m pip check
+          done
+      - name: Run source tests and enforce skip policy
+        run: '"$SOURCE_PYTHON" ci/check.py source --mode "$INSTALL_MODE"'
+      - name: Verify installed wheel and CLI outside the checkout
+        run: '"$WHEEL_PYTHON" ci/check.py wheel --mode "$INSTALL_MODE"'

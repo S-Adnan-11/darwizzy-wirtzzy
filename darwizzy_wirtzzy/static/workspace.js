@@ -238,7 +238,16 @@
       const authentic = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "authentic").length;
       const fictional = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "fictional").length;
       const gaps = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) !== "authentic");
-      $("photo-coverage").textContent = "Authentic verified portraits: " + authentic + " / " + identities.length + " displayed identities. " + (fictional ? fictional + " explicitly fictional demo portrait(s). " : "") + "Outstanding authentic-portrait IDs: " + (gaps.length ? gaps.join(", ") : "none") + ". A labeled fallback does not complete portrait coverage.";
+      $("photo-coverage").textContent = "Authentic verified portraits: " + authentic + " / " + identities.length + " displayed identities. " + (fictional ? fictional + " explicitly fictional demo portrait(s). " : "") + gaps.length + " authentic portraits still missing. A labeled fallback does not complete portrait coverage.";
+      $("photo-gaps").hidden = gaps.length === 0;
+      $("photo-gap-summary").textContent = "Inspect " + gaps.length + " missing portrait identities";
+      $("photo-gap-list").replaceChildren();
+      const identityRows = new Map(players.map((row) => [row.player_id, row]));
+      for (const id of gaps) {
+        const item = make("li"), row = identityRows.get(id);
+        item.append(make("strong", row.player_name), make("span", id));
+        $("photo-gap-list").append(item);
+      }
     }
     function renderEvidence() {
       $("evidence-timing").textContent = "Saved run created " + manifest.created_at + ". Estimates are fixed to " + result.evaluation_season + "; current imagery does not change dated football features.";

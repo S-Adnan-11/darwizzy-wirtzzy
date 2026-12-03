@@ -720,6 +720,30 @@ td:last-child,th:last-child {
 .miss-list small {
   display:block;
 }
+.portrait-gap-scroll {
+  max-height:18rem;
+  overflow:auto;
+  margin-top:.75rem;
+}
+.portrait-gap-list {
+  padding:0;
+  margin:0;
+  list-style:none;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+  gap:.5rem 1.5rem;
+}
+.portrait-gap-list li {
+  padding:.5rem 0;
+  border-bottom:1px solid var(--line);
+}
+.portrait-gap-list strong,.portrait-gap-list span {
+  display:block;
+  font-size:.875rem;
+}
+.portrait-gap-list span {
+  color:var(--muted);
+}
 .coverage-counts {
   display:flex;
   flex-wrap:wrap;

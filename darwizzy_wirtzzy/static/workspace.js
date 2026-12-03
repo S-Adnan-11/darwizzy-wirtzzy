@@ -243,9 +243,9 @@
         cell(row, words[player.disposition]); cell(row, player.reason || (words[(player.predictions[activeModel] || {}).status] || "Not in saved evaluation")); $("coverage-table").append(row);
       }
       const identities = [...new Set(players.map((row) => row.player_id))];
-      const authentic = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "authentic").length;
-      const fictional = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "fictional").length;
-      const gaps = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) !== "authentic");
+      const authentic = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "authentic" && !failedPhotos.has(id)).length;
+      const fictional = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "fictional" && !failedPhotos.has(id)).length;
+      const gaps = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) !== "authentic" || failedPhotos.has(id));
       $("photo-coverage").textContent = "Authentic verified portraits: " + authentic + " / " + identities.length + " displayed identities. " + (fictional ? fictional + " explicitly fictional demo portrait(s). " : "") + gaps.length + " authentic portraits still missing. " + (failedPhotos.size ? failedPhotos.size + " local portrait asset(s) failed to load. " : "") + "A labeled fallback does not complete portrait coverage.";
       $("photo-gaps").hidden = gaps.length === 0;
       $("photo-gap-summary").textContent = "Inspect " + gaps.length + " missing portrait identities";

@@ -216,3 +216,27 @@ to fit, which is only a computational minimum. It does not establish sufficient
 data for a useful real-world estimate. The initial alpha is fixed, and the
 holdout is for evaluation, not tuning. Estimators stay in memory; no model files
 or data exports are written.
+
+## Functional CI
+
+Pull requests to `main` and pushes to `main` run package and CLI checks on Ubuntu
+and Windows with Python 3.15, plus Ubuntu with the supported minimum Python 3.11.
+Each runtime has separate base and model jobs. Windows 3.15 model jobs use the
+existing constraint file; the other model jobs resolve the declared extra using
+binary wheels.
+
+Every job builds a wheel with the declared backend, runs the source suite, then
+checks a separate clean wheel installation outside the checkout. Both installed
+entry points run the fictional examples. Base jobs also verify actual missing
+model dependencies; their expected Ridge skips are listed and counted. Model
+jobs require every discovered model test to execute successfully. Unexpected
+skips fail either job. Installed checks verify package contents and import origin,
+and exercise the versioned and explicit legacy formats when present.
+
+To reproduce a source check in a fresh virtual environment after installing the
+package, use `python ci/check.py source --mode base` (or `--mode model` after
+installing the extra). For the installed check, build with
+`python -m pip wheel --no-deps --wheel-dir dist .`, install that wheel in a second
+fresh environment, then use that environment's Python to run
+`ci/check.py wheel --mode base` (or `model`). Keep exactly one wheel in `dist`.
+The checks use fictional CSVs only and make no provider requests.

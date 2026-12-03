@@ -297,6 +297,21 @@ def _load_context(path, players):
     return result, assets
 
 
+def _browser_value(value):
+    """Preserve integer digits that JavaScript cannot represent exactly.
+
+    This is a presentation adapter only. Saved inputs, predictions, metrics and
+    their result digest remain unchanged; the display has its own digest.
+    """
+    if type(value) is int and abs(value) > 9_007_199_254_740_991:
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _browser_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_browser_value(item) for item in value]
+    return value
+
+
 def _safe_json(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
@@ -318,7 +333,7 @@ def generate_report(run_path, output_path, context_path=None):
     parent = destination.parent.resolve(strict=True)
     if not parent.is_dir() or destination.parent.is_symlink():
         raise InputError("Report output parent must be an existing directory")
-    payload = _safe_json({"schema_version": 1, "manifest": run["manifest"], "result": result, "context": context})
+    payload = _safe_json(_browser_value({"schema_version": 1, "manifest": run["manifest"], "result": result, "context": context}))
     payload_digest = sha256(payload.encode("utf-8")).hexdigest()
     static = resources.files("darwizzy_wirtzzy").joinpath("static")
     html = static.joinpath("workspace.html").read_text(encoding="utf-8")

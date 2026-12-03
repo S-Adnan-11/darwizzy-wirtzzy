@@ -87,6 +87,30 @@ class ReportTests(unittest.TestCase):
         self.assertIn(r'\u003c/script\u003e', html)
         self.assertEqual(html.count('<script id="report-data"'), 1)
 
+    def test_browser_view_preserves_counts_beyond_javascript_integer_range(self):
+        huge = int("9" * 310)
+        rows = [replace(row, minutes=huge, goals=huge - 1, assists=huge - 2)
+                if row.player_id == "fictional-001" else row for row in self.rows]
+        run = runs.build_run(rows, "2025/26")
+        saved = self.root / "large-counts"
+        runs.save_run(run, saved)
+        original = (saved / "result.json").read_bytes()
+        report.generate_report(saved, self.output)
+        html = (self.output / "index.html").read_text(encoding="utf-8")
+        payload = re.search(r'data-sha256="[a-f0-9]{64}">(.*?)</script>', html, re.DOTALL)[1]
+        data = json.loads(payload)
+        player = next(row for row in data["result"]["players"] if row["player_id"] == "fictional-001")
+        self.assertEqual(player["minutes"], str(huge))
+        self.assertEqual(player["goals"], str(huge - 1))
+        self.assertEqual(player["assists"], str(huge - 2))
+        self.assertEqual(player["predictions"], run["result"]["players"][0]["predictions"])
+        self.assertEqual(data["manifest"]["result_sha256"], run["manifest"]["result_sha256"])
+        self.assertEqual((saved / "result.json").read_bytes(), original)
+        self.assertNotIn("Infinity", payload)
+        self.assertIs(report._browser_value(True), True)
+        self.assertEqual(report._browser_value(9_007_199_254_740_991), 9_007_199_254_740_991)
+        self.assertEqual(report._browser_value(9_007_199_254_740_992), "9007199254740992")
+
     def test_altered_result_fails_before_creating_output(self):
         path = self.saved / "result.json"
         result = json.loads(path.read_text(encoding="utf-8"))

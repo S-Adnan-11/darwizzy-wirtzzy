@@ -212,13 +212,16 @@ def _json_object(pairs):
 
 
 def _read_json(path: Path):
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
-        raise InputError(f"Run file {path.name} must be a regular file no larger than 64 MiB")
+    if path.is_symlink() or not path.is_file():
+        raise InputError(f"Run file {path.name} must be a regular file")
+    with path.open("rb") as stream:
+        data = stream.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise InputError(f"Run file {path.name} exceeds the 64 MiB limit")
     try:
-        text = path.read_text(encoding="utf-8")
-        return json.loads(text, object_pairs_hook=_json_object,
+        return json.loads(data.decode("utf-8"), object_pairs_hook=_json_object,
                           parse_constant=lambda value: (_ for _ in ()).throw(InputError("Nonfinite JSON is not permitted")))
-    except (ValueError, RecursionError) as error:
+    except (ValueError, RecursionError, UnicodeError) as error:
         raise InputError(f"Invalid run JSON in {path.name}") from error
 
 
@@ -306,6 +309,9 @@ def verify_run(run: dict) -> dict:
             medians = {position: Decimal(value) for position, value in raw_medians.items()}
             if any(not value.is_finite() or not 0 < value <= Decimal("1000000000000") for value in medians.values()):
                 raise InputError("Invalid saved position median value")
+        if "median" in requested and any(value != medians[row.position] for row in holdout
+                                         if (value := predictions["median"].get(_key(row))) is not None):
+            raise InputError("Saved median predictions do not match position medians")
         expected_result = _result(training, holdout, settings["evaluation_season"], requested, predictions, medians)
         if canonical(result) != canonical(expected_result):
             raise InputError("Saved result does not match its predictions, rows or metrics")
@@ -331,11 +337,16 @@ def save_run(run: dict, path: str | Path) -> Path:
         raise InputError("Run output already exists; choose a new directory")
     if not destination.parent.is_dir() or destination.parent.is_symlink():
         raise InputError("Run output parent must be an existing regular directory")
+    payloads = {filename: canonical(value) + b"\n" for filename, value in
+                (("manifest.json", run["manifest"]), ("result.json", run["result"]), ("input.json", run["input"]))}
+    for filename, payload in payloads.items():
+        if len(payload) > MAX_BYTES:
+            raise InputError(f"Saved {filename} exceeds the 64 MiB limit; reduce the input")
     stage = Path(tempfile.mkdtemp(prefix=".valuation-run-", dir=destination.parent))
     try:
-        for filename, value in (("manifest.json", run["manifest"]), ("result.json", run["result"]), ("input.json", run["input"])):
+        for filename, payload in payloads.items():
             with (stage / filename).open("xb") as stream:
-                stream.write(canonical(value) + b"\n")
+                stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
         # A sibling lock serializes publishers of this destination. Only the
@@ -349,7 +360,7 @@ def save_run(run: dict, path: str | Path) -> Path:
         finally:
             lock.rmdir()
     except FileExistsError as error:
-        raise InputError("Run output already exists; choose a new directory") from error
+        raise InputError("Run output is locked or already exists; choose a new directory") from error
     finally:
         if stage.exists():
             shutil.rmtree(stage)

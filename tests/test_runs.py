@@ -1,5 +1,6 @@
 """Saved-run, discovery and hostile-input checks use invented players only."""
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 import csv
 from dataclasses import replace
@@ -238,6 +239,37 @@ class RunTests(Case, unittest.TestCase):
         self.assertFalse(list(self.root.glob(".valuation-lock-*")))
         with self.assertRaisesRegex(baseline.InputError, "parent"):
             runs.save_run(run, self.root / "missing-parent" / "run")
+
+    def test_concurrent_writers_publish_exactly_one_complete_run(self):
+        run = runs.build_run(self.rows, "2023/24")
+        destination = self.root / "concurrent"
+        def save():
+            try:
+                runs.save_run(run, destination)
+                return "saved"
+            except baseline.InputError:
+                return "refused"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda index: save(), range(2)))
+        self.assertEqual(sorted(outcomes), ["refused", "saved"])
+        self.assertEqual(runs.load_run(destination), run)
+        self.assertFalse(list(self.root.glob(".valuation-run-*")))
+        self.assertFalse(list(self.root.glob(".valuation-lock-*")))
+
+    def test_save_refuses_any_file_above_the_read_limit(self):
+        run = runs.build_run(self.rows, "2023/24")
+        with patch.object(runs, "MAX_BYTES", 100):
+            with self.assertRaisesRegex(baseline.InputError, "64 MiB"):
+                runs.save_run(run, self.root / "too-large")
+        self.assertFalse((self.root / "too-large").exists())
+        self.assertFalse(list(self.root.glob(".valuation-run-*")))
+
+    def test_resealed_median_prediction_must_match_saved_role_median(self):
+        run = runs.build_run(self.rows, "2023/24")
+        run["result"]["position_medians_eur"]["Forward"] = "99.00"
+        self.reseal(run)
+        with self.assertRaisesRegex(baseline.InputError, "match position medians"):
+            runs.verify_run(run)
 
     def test_zero_denominator_metrics_are_null_not_zero(self):
         rows = [item if item.season == "2021/22" else replace(item, minutes=0) for item in self.rows]

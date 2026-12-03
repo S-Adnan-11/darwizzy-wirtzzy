@@ -62,6 +62,7 @@
     }
     players.sort((left, right) => left.player_name.localeCompare(right.player_name, "en") || left.player_id.localeCompare(right.player_id, "en") || left.season.localeCompare(right.season, "en"));
     const models = Object.keys(result.models);
+    const failedPhotos = new Set();
     const initial = players.find((row) => row.season === result.evaluation_season && Object.values(row.predictions).some((prediction) => prediction.status === "ok")) || players.find((row) => row.season === result.evaluation_season) || players[0];
     let selected = initial ? keyOf(initial) : null;
     let activeModel = models.includes("median") ? "median" : models[0];
@@ -119,7 +120,7 @@
     function renderPortrait(row) {
       const host = $("portrait"); host.replaceChildren();
       const photo = Object.hasOwn(context.photos, row.player_id) ? context.photos[row.player_id] : null;
-      const fallback = () => {
+      const fallback = (broken = false) => {
         host.replaceChildren();
         const block = make("div", null, "portrait-fallback");
         const silhouette = make("div", null, "portrait-placeholder");
@@ -127,13 +128,20 @@
         silhouette.append(make("span", null, "placeholder-head"), make("span", null, "placeholder-shirt"));
         block.append(silhouette, make("small", "Portrait unavailable"));
         host.append(block);
-        $("photo-caption").textContent = "Authentic portrait not available. This identity remains on the photo gap list.";
+        $("photo-caption").textContent = broken ? "The local portrait asset could not be loaded. Restore the complete report or regenerate it; this identity is included in the photo gap list." : "Authentic portrait not available. This identity remains on the photo gap list.";
       };
       if (!photo) { fallback(); return; }
       const image = make("img");
       image.alt = (photo.kind === "fictional" ? "Clearly fictional demo portrait of " : "Verified portrait of ") + row.player_name;
       image.width = photo.width; image.height = photo.height; image.src = photo.path;
-      image.addEventListener("error", fallback, {once: true});
+      image.addEventListener("error", () => {
+        failedPhotos.add(row.player_id);
+        if (host.contains(image)) fallback(true);
+        renderCoverage();
+      }, {once: true});
+      image.addEventListener("load", () => {
+        if (failedPhotos.delete(row.player_id)) renderCoverage();
+      }, {once: true});
       host.append(image);
       $("photo-caption").textContent = photo.kind === "fictional" ? "Fictional demo identity and portrait. " + photo.permission + " Source: " + photo.source + "." : "Identification portrait; its kit does not establish historical club membership. " + photo.permission + " Source: " + photo.source + ".";
     }
@@ -238,7 +246,7 @@
       const authentic = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "authentic").length;
       const fictional = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) === "fictional").length;
       const gaps = identities.filter((id) => (Object.hasOwn(context.photos, id) ? context.photos[id].kind : null) !== "authentic");
-      $("photo-coverage").textContent = "Authentic verified portraits: " + authentic + " / " + identities.length + " displayed identities. " + (fictional ? fictional + " explicitly fictional demo portrait(s). " : "") + gaps.length + " authentic portraits still missing. A labeled fallback does not complete portrait coverage.";
+      $("photo-coverage").textContent = "Authentic verified portraits: " + authentic + " / " + identities.length + " displayed identities. " + (fictional ? fictional + " explicitly fictional demo portrait(s). " : "") + gaps.length + " authentic portraits still missing. " + (failedPhotos.size ? failedPhotos.size + " local portrait asset(s) failed to load. " : "") + "A labeled fallback does not complete portrait coverage.";
       $("photo-gaps").hidden = gaps.length === 0;
       $("photo-gap-summary").textContent = "Inspect " + gaps.length + " missing portrait identities";
       $("photo-gap-list").replaceChildren();

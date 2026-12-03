@@ -15,7 +15,7 @@ import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL_CLASSES = {"test_regression.RegressionTests", "test_cli_json.ModelJsonContractTests"}
+MODEL_CLASSES = {"test_regression.RegressionTests", "test_cli_json.ModelJsonContractTests", "test_runs.ModelRunTests"}
 MODEL_SKIP = "Install the optional model dependencies to test Ridge"
 METRICS = ("mean_absolute_error_eur", "median_absolute_error_eur", "mean_signed_error_eur")
 
@@ -78,7 +78,7 @@ def source(mode):
 def wheel_contents():
     wheels = list((ROOT / "dist").glob("*.whl"))
     require(len(wheels) == 1, "Expected exactly one built wheel")
-    modules = {"__init__.py", "__main__.py", "baseline.py", "cli.py", "regression.py"}
+    modules = {"__init__.py", "__main__.py", "baseline.py", "cli.py", "regression.py", "discovery.py", "runs.py"}
     # The versioned CLI contract adds this module without changing package dependencies.
     if (ROOT / "darwizzy_wirtzzy/output.py").is_file():
         modules.add("output.py")
@@ -208,6 +208,45 @@ def wheel(mode):
             print("Actual missing model extra: evaluate/compare/lookup return 2 with empty stdout", flush=True)
         for prefix in (module, [console]):
             run(prefix, args("lookup", small, "--player-id", "missing"), 2, "Player-season not found")
+        for number, prefix in enumerate((module, [console])):
+            source = ROOT / "examples" / small
+            validated = json.loads(run(prefix, ["validate", "--input", source]))
+            require(validated["status"] == "valid" and validated["row_count"] == 10,
+                    "Installed offline validation failed")
+            discovered = json.loads(run(prefix, ["players", "--input", source, "--season", "2025/26", "--name", "ARLO"]))
+            require(discovered["match_count"] == 1 and discovered["players"][0]["player_id"] == "fictional-001",
+                    "Installed stable-key discovery failed")
+            no_match = json.loads(run(prefix, ["players", "--input", source, "--name", "absent-name"]))
+            require(no_match["match_count"] == 0 and no_match["players"] == [], "Installed no-match discovery failed")
+            destination = cwd / f"saved-median-{number}"
+            saved = run(prefix, args("evaluate", small, "--format", "json", "--save-run", destination))
+            require(json.loads(saved)["models"]["median"]["mean_absolute_error_eur"] == "1666666.67",
+                    "Saving changed evaluation stdout")
+            verified = json.loads(run(prefix, ["verify-run", "--run", destination]))
+            require(verified["status"] == "verified", "Installed saved-run verification failed")
+            saved_lookup = json.loads(run(prefix, ["lookup-run", "--run", destination, "--season", "2025/26",
+                                                   "--player-id", "fictional-001"]))
+            require(saved_lookup["estimate_eur"] == "15000000.00" and saved_lookup["signed_gap_eur"] == "-3000000.00",
+                    "Installed saved-key lookup changed values")
+            run(prefix, args("evaluate", small, "--save-run", destination), 2, "already exists")
+            result_path = destination / "result.json"
+            result_data = json.loads(result_path.read_text(encoding="utf-8"))
+            result_data["players"][0]["player_name"] = "Altered fictional name"
+            result_path.write_text(json.dumps(result_data), encoding="utf-8")
+            run(prefix, ["verify-run", "--run", destination], 2, "digest mismatch")
+            if mode == "model":
+                comparison_path = cwd / f"saved-comparison-{number}"
+                run(prefix, args("evaluate", large, "--compare", "--save-run", comparison_path))
+                require(json.loads(run(prefix, ["verify-run", "--run", comparison_path]))["models"] == ["median", "ridge"],
+                        "Installed comparison verification failed")
+                saved_ridge = json.loads(run(prefix, ["lookup-run", "--run", comparison_path, "--season", "2025/26",
+                                                     "--player-id", "fictional-r08", "--model", "ridge"]))
+                require(saved_ridge["reference_eur"] == "36000000.00" and saved_ridge["status"] == "ok",
+                        "Installed saved Ridge lookup failed")
+            else:
+                run(prefix, args("evaluate", large, "--compare", "--save-run", cwd / f"missing-extra-{number}"),
+                    2, 'pip install ".[model]"')
+        print("Installed discovery and saved runs: validate, filter, save, verify, lookup, overwrite and tamper checks passed", flush=True)
     print(f"Installed wheel: {commands} commands passed outside checkout; versioned JSON present: {versioned}", flush=True)
 
 

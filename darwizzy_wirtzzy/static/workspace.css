@@ -24,6 +24,7 @@ html {
   scroll-padding-top:1.5rem;
 }
 body {
+  overflow-wrap:anywhere;
   margin:0;
   background:var(--paper);
   color:var(--ink);
@@ -661,9 +662,21 @@ td:last-child,th:last-child {
 }
 .ledger-details {
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   gap:3rem;
   margin-top:2rem;
+}
+.ledger-details>section {
+  min-width:0;
+}
+.ledger-details .table-scroll table {
+  min-width:360px;
+}
+.ledger-details .table-scroll td {
+  overflow-wrap:normal;
+}
+.ledger-details .table-scroll td:last-child {
+  white-space:nowrap;
 }
 .ledger-details h3 {
   margin-bottom:.5rem;
@@ -1036,7 +1049,7 @@ footer {
     max-width:none;
   }
   .ledger-details,.evidence-section {
-    grid-template-columns:1fr;
+    grid-template-columns:minmax(0,1fr);
     gap:2rem;
   }
   .ledger-details {
@@ -1078,6 +1091,7 @@ footer {
     gap:1rem;
   }
   .season-stamp {
+    flex-wrap:wrap;
     display:flex;
     align-items:center;
     gap:.75rem;
@@ -1096,7 +1110,16 @@ footer {
   }
   .dossier-top label {
     width:100%;
+    flex-direction:column;
+    align-items:stretch;
     justify-content:space-between;
+  }
+  .dossier-top select {
+    width:100%;
+    min-width:0;
+  }
+  .portrait-fallback {
+    padding:.4rem;
   }
   .masthead nav {
     flex-wrap:wrap;
@@ -1119,6 +1142,30 @@ footer {
   .section-title {
     align-items:start;
     flex-wrap:wrap;
+  }
+}
+@media(max-width:700px) {
+  .filter-pair,.filters {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));
+  }
+  .identity-panel {
+    display:flex;
+    flex-wrap:wrap;
+  }
+  .identity-copy {
+    flex:2 1 11rem;
+  }
+  .portrait {
+    flex:1 1 6rem;
+  }
+  .roster-heading,.player-button {
+    flex-wrap:wrap;
+  }
+  .player-label {
+    flex:1 1 8rem;
+  }
+  .desk-heading h1 {
+    font-size:clamp(2rem,12vw,3rem);
   }
 }
 @media(prefers-reduced-motion:reduce) {

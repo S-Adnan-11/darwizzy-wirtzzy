@@ -1,4 +1,4 @@
-﻿"""Fictional supplementary fee evidence; market labels stay separate."""
+"""Fictional supplementary fee evidence; market labels stay separate."""
 import unittest
 from darwizzy_wirtzzy.context import qualify_fee
 from darwizzy_wirtzzy.baseline import InputError
@@ -35,6 +35,13 @@ class FeeContextTests(unittest.TestCase):
     def test_no_later_price_substitution_for_first_missing_fee(self):
         first={**self.transfer,'date':'2025-06-01','fee_status':'missing','amount_eur':None}
         self.assertEqual(self.fee([first,self.transfer])['status'],'unavailable')
+    def test_sources_reject_credential_urls_before_publication(self):
+        for source in ['https://user:password@example.org/fee', 'https://example.org/fee?api_key=private',
+                       'Source https://example.org/fee#token=private', 'http://example.org/fee']:
+            with self.subTest(source=source), self.assertRaises(InputError):
+                self.fee(source=source)
+        self.assertEqual(self.fee(source='https://example.org/fee?player=fictional')['status'],'known')
+
     def test_addons_and_date_limits(self):
         self.assertEqual(self.fee(basis='total_including_addons')['basis'],'total_including_addons')
         with self.assertRaises(InputError): qualify_fee(self.player,[], '2024-01-01')

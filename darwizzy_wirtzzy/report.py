@@ -12,7 +12,6 @@ import shutil
 import struct
 import tempfile
 import zlib
-from urllib.parse import parse_qsl, urlsplit
 
 from .baseline import InputError
 
@@ -42,23 +41,8 @@ def _text(value, label, maximum=2048):
 
 
 def _provenance_text(value, label):
-    value = _text(value, label)
-    # Provenance is displayed as text, never fetched. Keep credential-bearing
-    # URLs out of the bundle even when embedded in an attribution label.
-    for match in re.finditer(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s]+", value):
-        try:
-            address = urlsplit(match.group())
-            if address.scheme != "https" or not address.hostname or address.username is not None or address.password is not None:
-                raise InputError(f"{label} URLs must use HTTPS without embedded credentials")
-            address.port
-        except ValueError as error:
-            raise InputError(f"{label} contains an invalid source URL") from error
-        for key, _ in parse_qsl(address.query) + parse_qsl(address.fragment):
-            normalized = key.casefold().replace("-", "_")
-            if (normalized in {"key", "api_key", "apikey", "authorization"}
-                    or any(word in normalized for word in ("token", "signature", "secret"))):
-                raise InputError(f"{label} URLs must not contain credential query or fragment fields")
-    return value
+    from .context import provenance_text
+    return provenance_text(value, label)
 
 
 def _iso_date(value, label):

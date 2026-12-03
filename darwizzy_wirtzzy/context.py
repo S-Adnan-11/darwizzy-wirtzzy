@@ -1,10 +1,32 @@
-﻿"""Conservative optional transfer context, separate from valuation targets."""
+"""Conservative optional transfer context, separate from valuation targets."""
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import re
+from urllib.parse import parse_qsl, urlsplit
 
 from .baseline import InputError, money
+
+
+def provenance_text(value, label):
+    if not isinstance(value, str) or not value.strip() or len(value) > 2048 or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise InputError(f"{label} must be nonempty bounded text without control characters")
+    # Provenance is displayed as text, never fetched. Keep credential-bearing
+    # URLs out of the bundle even when embedded in an attribution label.
+    for match in re.finditer(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s]+", value):
+        try:
+            address = urlsplit(match.group())
+            if address.scheme != "https" or not address.hostname or address.username is not None or address.password is not None:
+                raise InputError(f"{label} URLs must use HTTPS without embedded credentials")
+            address.port
+        except ValueError as error:
+            raise InputError(f"{label} contains an invalid source URL") from error
+        for key, _ in parse_qsl(address.query) + parse_qsl(address.fragment):
+            normalized = key.casefold().replace("-", "_")
+            if (normalized in {"key", "api_key", "apikey", "authorization"}
+                    or any(word in normalized for word in ("token", "signature", "secret"))):
+                raise InputError(f"{label} URLs must not contain credential query or fragment fields")
+    return value
 
 
 def _date(value):
@@ -60,6 +82,7 @@ def qualify_fee(player: dict, transfers: list, snapshot_date: str) -> dict:
         value = record.get(field)
         if not isinstance(value, str) or not value.strip() or len(value) > 2048 or any(ord(c) < 32 for c in value):
             return {**result, "reason": f"Transfer {field} is missing or unverified"}
+    provenance_text(record["source"], "Transfer source")
     common = dict(transfer_date=first.isoformat(), elapsed_days=(first-cutoff).days,
                   origin=record["origin"], destination=record["destination"], source=record["source"])
     state = record.get("fee_status")

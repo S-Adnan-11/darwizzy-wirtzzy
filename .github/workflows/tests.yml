@@ -53,6 +53,9 @@ jobs:
       - name: Build and install the wheel
         run: |
           "$SOURCE_PYTHON" -m pip wheel --no-deps --wheel-dir dist .
+          "$SOURCE_PYTHON" -m pip install --only-binary=:all: setuptools
+          "$SOURCE_PYTHON" -c "from setuptools.build_meta import build_sdist; build_sdist('dist')"
+          "$SOURCE_PYTHON" ci/check.py distributions --mode "$INSTALL_MODE"
           wheels=(dist/*.whl)
           test "${#wheels[@]}" -eq 1
           extra=''

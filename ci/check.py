@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import sysconfig
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -78,10 +79,12 @@ def source(mode):
 def wheel_contents():
     wheels = list((ROOT / "dist").glob("*.whl"))
     require(len(wheels) == 1, "Expected exactly one built wheel")
-    modules = {"__init__.py", "__main__.py", "baseline.py", "cli.py", "regression.py", "discovery.py", "runs.py"}
+    modules = {"__init__.py", "__main__.py", "baseline.py", "cli.py", "regression.py", "discovery.py", "runs.py", "context.py", "report.py"}
     # The versioned CLI contract adds this module without changing package dependencies.
     if (ROOT / "darwizzy_wirtzzy/output.py").is_file():
         modules.add("output.py")
+    modules |= {"static/workspace.html", "static/workspace.css", "static/workspace.js",
+                "static/BarlowCondensed-Bold.ttf", "static/OFL.txt"}
     package = {"darwizzy_wirtzzy/" + name for name in modules}
     metadata = {"METADATA", "WHEEL", "RECORD", "entry_points.txt", "top_level.txt"}
     metadata_dir = wheels[0].name.rsplit("-", 3)[0] + ".dist-info"
@@ -100,6 +103,43 @@ def wheel_contents():
             require(archive.read(name) == (ROOT / name).read_bytes(), f"Stale wheel module: {name}")
     print(f"Wheel contents: {len(names)} allowlisted members; package bytes match source", flush=True)
     return modules
+
+
+def sdist_contents():
+    archives = list((ROOT / "dist").glob("*.tar.gz"))
+    require(len(archives) == 1, "Expected exactly one source distribution")
+    package = {"darwizzy_wirtzzy/" + name for name in (
+        "__init__.py", "__main__.py", "baseline.py", "cli.py", "regression.py", "output.py",
+        "discovery.py", "runs.py", "context.py", "report.py", "static/workspace.html",
+        "static/workspace.css", "static/workspace.js", "static/BarlowCondensed-Bold.ttf", "static/OFL.txt")}
+    metadata = {"PKG-INFO", "SOURCES.txt", "dependency_links.txt", "entry_points.txt", "requires.txt", "top_level.txt"}
+    root_files = {"README.md", "pyproject.toml", "setup.cfg", "PKG-INFO", "MANIFEST.in",
+                  "requirements-model-win-py315.txt", "examples/fictional_player_seasons.csv",
+                  "examples/fictional_regression_seasons.csv", "examples/fictional_context.json",
+                  "docs/workspace.md", "ci/check.py"}
+    tests = {"tests/" + path.name for path in (ROOT / "tests").glob("test_*.py")}
+    with tarfile.open(archives[0], "r:gz") as archive:
+        members = archive.getmembers()
+        require(len(members) == len({member.name for member in members}), "Duplicate sdist members")
+        roots = {PurePosixPath(member.name).parts[0] for member in members}
+        require(len(roots) == 1, "Source distribution has multiple roots")
+        for member in members:
+            path = PurePosixPath(member.name)
+            require(not path.is_absolute() and ".." not in path.parts and not member.issym() and not member.islnk(),
+                    "Unsafe sdist member")
+            if member.isdir():
+                continue
+            name = PurePosixPath(*path.parts[1:]).as_posix()
+            parts = PurePosixPath(name).parts
+            allowed = (name in package | root_files | tests or
+                       (len(parts) == 2 and parts[0] == "darwizzy_wirtzzy.egg-info" and parts[1] in metadata))
+            require(member.isfile() and allowed, f"Unexpected source distribution member: {name}")
+            if name in package | tests | (root_files - {"setup.cfg", "PKG-INFO"}):
+                require(archive.extractfile(member).read() == (ROOT / name).read_bytes(), f"Stale sdist file: {name}")
+        archive_names = {PurePosixPath(*PurePosixPath(member.name).parts[1:]).as_posix() for member in members}
+        require(package | (root_files - {"setup.cfg", "PKG-INFO"}) <= archive_names,
+                "Source distribution is missing package, examples or reproducibility files")
+    print(f"Source distribution: {len(members)} allowlisted members; package bytes match source", flush=True)
 
 
 def wheel(mode):
@@ -228,17 +268,34 @@ def wheel(mode):
                                                    "--player-id", "fictional-001"]))
             require(saved_lookup["estimate_eur"] == "15000000.00" and saved_lookup["signed_gap_eur"] == "-3000000.00",
                     "Installed saved-key lookup changed values")
+            report_path = cwd / f"workspace-{number}"
+            report_result = json.loads(run(prefix, ["report", "--run", destination, "--output", report_path,
+                                                   "--context", ROOT / "examples" / "fictional_context.json"]))
+            require(report_result["currency"] == "EUR" and report_result["status"] == "created",
+                    "Installed report command failed")
+            require((report_path / "index.html").is_file() and (report_path / "assets" / "workspace.js").is_file(),
+                    "Installed report omitted local presentation assets")
+            html = (report_path / "index.html").read_text(encoding="utf-8")
+            require("24000000.00" in html and "Fictional club announcement" in html,
+                    "Installed report lost qualified supplementary fee context")
+            require(str(ROOT) not in html and "Content-Security-Policy" in html,
+                    "Report leaked a source path or omitted CSP")
+            run(prefix, ["report", "--run", destination, "--output", report_path], 2, "exists")
             run(prefix, args("evaluate", small, "--save-run", destination), 2, "already exists")
             result_path = destination / "result.json"
             result_data = json.loads(result_path.read_text(encoding="utf-8"))
             result_data["players"][0]["player_name"] = "Altered fictional name"
             result_path.write_text(json.dumps(result_data), encoding="utf-8")
             run(prefix, ["verify-run", "--run", destination], 2, "digest mismatch")
+            rejected = cwd / f"rejected-{number}"
+            run(prefix, ["report", "--run", destination, "--output", rejected], 2, "digest mismatch")
+            require(not rejected.exists(), "Report verification failure published an output")
             if mode == "model":
                 comparison_path = cwd / f"saved-comparison-{number}"
                 run(prefix, args("evaluate", large, "--compare", "--save-run", comparison_path))
                 require(json.loads(run(prefix, ["verify-run", "--run", comparison_path]))["models"] == ["median", "ridge"],
                         "Installed comparison verification failed")
+                run(prefix, ["report", "--run", comparison_path, "--output", cwd / f"comparison-workspace-{number}"])
                 saved_ridge = json.loads(run(prefix, ["lookup-run", "--run", comparison_path, "--season", "2025/26",
                                                      "--player-id", "fictional-r08", "--model", "ridge"]))
                 require(saved_ridge["reference_eur"] == "36000000.00" and saved_ridge["status"] == "ok",
@@ -252,10 +309,14 @@ def wheel(mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("check", choices=("source", "wheel"))
+    parser.add_argument("check", choices=("source", "wheel", "distributions"))
     parser.add_argument("--mode", choices=("base", "model"), required=True)
     args = parser.parse_args()
-    {"source": source, "wheel": wheel}[args.check](args.mode)
+    if args.check == "distributions":
+        wheel_contents()
+        sdist_contents()
+    else:
+        {"source": source, "wheel": wheel}[args.check](args.mode)
 
 
 if __name__ == "__main__":

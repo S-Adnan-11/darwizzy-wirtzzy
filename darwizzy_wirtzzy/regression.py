@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 import math
 
-from .baseline import InputError, PlayerSeason, error_metrics, fit as fit_median, money, season_start, split
+from .baseline import InputError, PlayerSeason, money, season_start, split
 
 FEATURES = ("age_at_cutoff", "minutes", "goals", "assists", "position")
 ALPHA = 1.0
@@ -87,57 +87,14 @@ def fit_training(training: list[PlayerSeason]) -> RidgeFit:
     return RidgeFit(pipeline, {row.position for row in training})
 
 
-def _coverage(training: list[PlayerSeason], holdout: list[PlayerSeason], season: str) -> dict:
-    positions = {row.position for row in training}
-    return {
-        "evaluation_season": season,
-        "training_seasons": sorted({row.season for row in training}),
-        "training_row_count": len(training),
-        "holdout_row_count": len(holdout),
-        "skipped_zero_minutes": sum(row.minutes == 0 for row in holdout),
-        "skipped_unseen_position": sum(row.minutes > 0 and row.position not in positions for row in holdout),
-        "positions_without_training": sorted({row.position for row in holdout} - positions),
-    }
-
-
 def evaluate(rows: list[PlayerSeason], season: str) -> dict:
-    training, holdout = split(rows, season)
-    model = fit_training(training)
-    estimates = model.predict(holdout)
-    scored = [row for row in holdout if (row.player_id, row.season) in estimates]
-    return {
-        **_coverage(training, holdout, season),
-        "model": "ridge", "ridge_alpha": ALPHA,
-        "features": list(FEATURES), "target": "log_reference_eur",
-        "evaluated_row_count": len(scored),
-        **error_metrics(scored, estimates),
-    }
+    from .runs import calculate
+    return calculate(rows, season, ("ridge",))["evaluation"]
 
 
 def compare(rows: list[PlayerSeason], season: str) -> dict:
-    medians, training, holdout = fit_median(rows, season)
-    ridge = fit_training(training)
-    ridge_estimates = ridge.predict(holdout)
-    median_estimates = {(row.player_id, row.season): medians[row.position] for row in holdout
-                        if row.minutes > 0 and row.position in medians}
-    paired = [row for row in holdout if (row.player_id, row.season) in ridge_estimates
-              and (row.player_id, row.season) in median_estimates]
-    return {
-        **_coverage(training, holdout, season),
-        "model": "comparison",
-        "paired_row_count": len(paired),
-        "paired_player_seasons": [{"player_id": row.player_id, "season": row.season} for row in paired],
-        "skipped_reasons": {
-            "zero_minutes": sum(row.minutes == 0 for row in holdout),
-            "no_training_for_position": sum(row.minutes > 0 and row.position not in medians for row in holdout),
-        },
-        "models": {
-            "median": {"eligible_row_count": len(median_estimates), "paired_row_count": len(paired),
-                       **error_metrics(paired, median_estimates)},
-            "ridge": {"eligible_row_count": len(ridge_estimates), "paired_row_count": len(paired),
-                      **error_metrics(paired, ridge_estimates), "alpha": ALPHA},
-        },
-    }
+    from .runs import calculate
+    return calculate(rows, season, ("median", "ridge"))["evaluation"]
 
 
 def lookup(rows: list[PlayerSeason], player_id: str, season: str) -> dict:

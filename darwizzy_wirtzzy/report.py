@@ -12,6 +12,7 @@ import shutil
 import struct
 import tempfile
 import zlib
+from urllib.parse import parse_qsl, urlsplit
 
 from .baseline import InputError
 
@@ -37,6 +38,26 @@ def _text(value, label, maximum=2048):
         raise InputError(f"{label} must be a nonempty string of at most {maximum} characters")
     if any(ord(char) < 32 or ord(char) == 127 for char in value):
         raise InputError(f"{label} must not contain control characters")
+    return value
+
+
+def _provenance_text(value, label):
+    value = _text(value, label)
+    # Provenance is displayed as text, never fetched. Keep credential-bearing
+    # URLs out of the bundle even when embedded in an attribution label.
+    for match in re.finditer(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s]+", value):
+        try:
+            address = urlsplit(match.group())
+            if address.scheme != "https" or not address.hostname or address.username is not None or address.password is not None:
+                raise InputError(f"{label} URLs must use HTTPS without embedded credentials")
+            address.port
+        except ValueError as error:
+            raise InputError(f"{label} contains an invalid source URL") from error
+        for key, _ in parse_qsl(address.query) + parse_qsl(address.fragment):
+            normalized = key.casefold().replace("-", "_")
+            if (normalized in {"key", "api_key", "apikey", "authorization"}
+                    or any(word in normalized for word in ("token", "signature", "secret"))):
+                raise InputError(f"{label} URLs must not contain credential query or fragment fields")
     return value
 
 
@@ -246,8 +267,8 @@ def _load_context(path, players):
         seen_photos.add(identity)
         if item["identity_verified"] is not True or item["kind"] not in {"authentic", "fictional"}:
             raise InputError("Photos require verified identity and authentic or explicitly fictional kind")
-        source = _text(item["source"], "Photo source")
-        permission = _text(item["permission"], "Photo permission")
+        source = _provenance_text(item["source"], "Photo source")
+        permission = _provenance_text(item["permission"], "Photo permission")
         if not re.fullmatch(r"[a-f0-9]{64}", str(item["sha256"])):
             raise InputError("Photo sha256 must be a lowercase SHA-256 digest")
         asset = _safe_relative(location.parent, item["path"])

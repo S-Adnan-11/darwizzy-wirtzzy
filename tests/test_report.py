@@ -1,4 +1,4 @@
-﻿"""Fictional saved-run rendering and local-asset boundary checks."""
+"""Fictional saved-run rendering and local-asset boundary checks."""
 
 from dataclasses import replace
 from hashlib import sha256
@@ -152,6 +152,22 @@ class ReportTests(unittest.TestCase):
                 photo = self.photo(path=path.name, sha256=sha256(data).hexdigest())
                 with self.assertRaises(InputError):
                     report.generate_report(self.saved, self.output, self.context(photos=[photo]))
+
+    def test_photo_provenance_never_embeds_url_credentials_or_secret_fields(self):
+        unsafe = ["http://example.invalid/photo", "https://person:password@example.invalid/photo",
+                  "https://example.invalid/photo?token=private", "https://example.invalid/photo?api_key=private",
+                  "https://example.invalid/photo?KEY=private", "https://example.invalid/photo?signature=private",
+                  "https://example.invalid/photo#access_token=private", "License https://example.invalid/?authorization=private"]
+        for field in ("source", "permission"):
+            for source in unsafe:
+                with self.subTest(field=field, source=source):
+                    photo = self.photo(**{field: source})
+                    with self.assertRaises(InputError):
+                        report.generate_report(self.saved, self.output, self.context(photos=[photo]))
+                    self.assertFalse(self.output.exists())
+        photo = self.photo(source="https://example.invalid/portraits/fictional-001",
+                           permission="Fictional studio; license https://example.invalid/license#attribution")
+        report.generate_report(self.saved, self.output, self.context(photos=[photo]))
 
     def test_coverage_inventory_includes_pending_unavailable_excluded_and_zero_ready_club(self):
         candidates = self.candidates()

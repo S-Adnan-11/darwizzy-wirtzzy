@@ -23,6 +23,14 @@ DISPOSITIONS = {"pending_acquisition", "source_unavailable", "excluded", "eligib
 PHOTO_FIELDS = {"player_id", "path", "sha256", "source", "permission", "identity_verified", "kind"}
 
 
+def _read_bounded(path, limit, label):
+    with path.open("rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise InputError(f"{label} exceeds the {limit // (1024 * 1024)} MiB limit")
+    return data
+
+
 def _pairs(items):
     value = {}
     for key, item in items:
@@ -195,10 +203,9 @@ def _load_context(path, players):
         return empty, {}
     from .context import qualify_fee
     location = Path(path).resolve(strict=True)
-    if location.stat().st_size > MAX_CONTEXT_BYTES:
-        raise InputError("Report context exceeds the 16 MiB limit")
+    raw = _read_bounded(location, MAX_CONTEXT_BYTES, "Report context")
     try:
-        value = json.loads(location.read_text(encoding="utf-8-sig"), object_pairs_hook=_pairs,
+        value = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_pairs,
                            parse_constant=lambda value: (_ for _ in ()).throw(InputError("Context JSON must be finite")))
     except InputError:
         raise
@@ -256,9 +263,7 @@ def _load_context(path, players):
         if not re.fullmatch(r"[a-f0-9]{64}", str(item["sha256"])):
             raise InputError("Photo sha256 must be a lowercase SHA-256 digest")
         asset = _safe_relative(location.parent, item["path"])
-        if asset.stat().st_size > MAX_IMAGE_BYTES:
-            raise InputError("Photo exceeds the 4 MiB limit")
-        data = asset.read_bytes()
+        data = _read_bounded(asset, MAX_IMAGE_BYTES, "Photo")
         digest = sha256(data).hexdigest()
         if digest != item["sha256"]:
             raise InputError("Photo digest mismatch; restore the verified local asset")

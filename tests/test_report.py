@@ -177,6 +177,19 @@ class ReportTests(unittest.TestCase):
                 with self.assertRaises(InputError):
                     report.generate_report(self.saved, self.output, self.context(photos=[photo]))
 
+    def test_context_and_asset_reads_enforce_the_actual_stream_byte_limit(self):
+        path = self.root / "bounded.bin"
+        path.write_bytes(b"12345")
+        self.assertEqual(report._read_bounded(path, 5, "Fixture"), b"12345")
+        with self.assertRaisesRegex(InputError, "exceeds"):
+            report._read_bounded(path, 4, "Fixture")
+        photo = self.photo()
+        (self.root / "oversized.png").write_bytes(b"x" * (report.MAX_IMAGE_BYTES + 1))
+        photo.update(path="oversized.png")
+        with self.assertRaisesRegex(InputError, "4 MiB"):
+            report.generate_report(self.saved, self.output, self.context(photos=[photo]))
+        self.assertFalse(self.output.exists())
+
     def test_photo_provenance_never_embeds_url_credentials_or_secret_fields(self):
         unsafe = ["http://example.invalid/photo", "https://person:password@example.invalid/photo",
                   "https://example.invalid/photo?token=private", "https://example.invalid/photo?api_key=private",

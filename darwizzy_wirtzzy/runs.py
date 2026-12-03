@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import unicodedata
 
 from . import baseline
 from .baseline import FIELDS, InputError, PlayerSeason, error_metrics, money, split
@@ -23,6 +24,13 @@ SCHEMA_VERSION = 1
 MAX_BYTES = 64 * 1024 * 1024
 KEY_FIELDS = ("player_id", "season")
 METRICS = ("mean_absolute_error_eur", "median_absolute_error_eur", "mean_signed_error_eur")
+COMPUTATION_MODULES = {"__init__.py", "__main__.py", "baseline.py", "cli.py", "discovery.py",
+                       "output.py", "regression.py", "runs.py"}
+
+
+def _identity_text(value) -> bool:
+    return (isinstance(value, str) and 1 <= len(value) <= 128 and bool(value.strip())
+            and not any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in value))
 
 
 def canonical(value) -> bytes:
@@ -272,12 +280,14 @@ def verify_run(run: dict) -> dict:
         if set(settings) != {"evaluation_season", "models", "ridge_alpha", "money_rounding", "metric_predictions", "numerical_tolerance"} or settings["models"] not in (["median"], ["ridge"], ["median", "ridge"]) or type(settings["ridge_alpha"]) not in {int, float} or settings["ridge_alpha"] != 1.0 or settings["money_rounding"] != "ROUND_HALF_UP" or settings["metric_predictions"] != "unrounded_decimal" or settings["numerical_tolerance"] != "1e-8 relative":
             raise InputError("Unsupported saved-run settings")
         implementation = manifest["implementation"]
-        if set(implementation) != {"package_version", "source_sha256", "module_sha256"} or not isinstance(implementation["package_version"], str) or not isinstance(implementation["module_sha256"], dict):
+        if set(implementation) != {"package_version", "source_sha256", "module_sha256"} or not _identity_text(implementation["package_version"]) or not isinstance(implementation["module_sha256"], dict):
             raise InputError("Invalid implementation identity")
+        if not COMPUTATION_MODULES <= set(implementation["module_sha256"]):
+            raise InputError("Implementation identity is missing required computation modules")
         if digest(implementation["module_sha256"]) != implementation["source_sha256"] or any(not re.fullmatch(r"[a-z_]+\.py", name) or not isinstance(value, str) or re.fullmatch("[0-9a-f]{64}", value) is None for name, value in implementation["module_sha256"].items()):
             raise InputError("Invalid implementation digest")
         environment = manifest["environment"]
-        if set(environment) != {"python", "implementation", "platform", "packages"} or not all(isinstance(environment[name], str) and len(environment[name]) <= 128 for name in ("python", "implementation", "platform")) or not isinstance(environment["packages"], dict) or set(environment["packages"]) != ({"scikit-learn", "numpy", "scipy"} if "ridge" in settings["models"] else set()) or not all(isinstance(value, str) and len(value) <= 128 for value in environment["packages"].values()):
+        if set(environment) != {"python", "implementation", "platform", "packages"} or not all(_identity_text(environment[name]) for name in ("python", "implementation", "platform")) or not isinstance(environment["packages"], dict) or set(environment["packages"]) != ({"scikit-learn", "numpy", "scipy"} if "ridge" in settings["models"] else set()) or not all(_identity_text(value) for value in environment["packages"].values()):
             raise InputError("Invalid environment identity")
         rows = _input_rows(inputs)
         training, holdout = split(rows, settings["evaluation_season"])

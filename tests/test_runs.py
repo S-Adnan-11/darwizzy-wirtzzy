@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
 import csv
+import copy
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal, localcontext
@@ -209,6 +210,39 @@ class RunTests(Case, unittest.TestCase):
                 self.reseal(run)
                 with self.assertRaises(baseline.InputError):
                     runs.verify_run(run)
+
+    def test_resealed_manifest_requires_computation_modules_and_nonempty_identity(self):
+        original = runs.build_run(self.rows, "2023/24")
+        for missing in (None, *sorted(runs.COMPUTATION_MODULES)):
+            with self.subTest(missing_module=missing):
+                run = copy.deepcopy(original)
+                implementation = run["manifest"]["implementation"]
+                if missing is None:
+                    implementation["module_sha256"] = {}
+                else:
+                    implementation["module_sha256"].pop(missing)
+                implementation["source_sha256"] = runs.digest(implementation["module_sha256"])
+                self.reseal(run)
+                with self.assertRaisesRegex(baseline.InputError, "required computation modules"):
+                    runs.verify_run(run)
+        for area, fields in (("implementation", ("package_version",)),
+                             ("environment", ("python", "implementation", "platform"))):
+            for field in fields:
+                for value in ("", " ", "x" * 129, "CPython\x1b", "3.15\n", "\u202eLinux"):
+                    with self.subTest(area=area, field=field, value=value[:20]):
+                        run = copy.deepcopy(original)
+                        run["manifest"][area][field] = value
+                        self.reseal(run)
+                        with self.assertRaisesRegex(baseline.InputError, "identity"):
+                            runs.verify_run(run)
+
+    def test_implementation_identity_allows_additional_presentation_modules(self):
+        run = runs.build_run(self.rows, "2023/24")
+        implementation = run["manifest"]["implementation"]
+        implementation["module_sha256"].update({"report.py": "a" * 64, "context.py": "b" * 64})
+        implementation["source_sha256"] = runs.digest(implementation["module_sha256"])
+        self.reseal(run)
+        self.assertEqual(runs.verify_run(run), run)
 
     def test_duplicate_json_keys_nonfinite_and_extra_files_fail(self):
         destination = self.root / "run"

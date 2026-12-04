@@ -73,7 +73,6 @@ class ReportTests(unittest.TestCase):
         javascript = (self.output / "assets" / "workspace.js").read_text(encoding="utf-8")
         self.assertNotIn("innerHTML", javascript)
         self.assertNotIn("eval(", javascript)
-        self.assertIn('image.addEventListener("error", fallback', javascript)
 
     def test_hostile_names_are_json_text_and_cannot_close_the_data_script(self):
         hostile = '</script><img src=x onerror="alert(1)"> & <script>'

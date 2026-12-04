@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Darwizzy Wirtzzy | Transfer desk</title>
+  <link rel="stylesheet" href="assets/workspace.css">
+  <script src="assets/workspace.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to player workspace</a>
+  <header class="masthead">
+    <a class="wordmark" href="#workspace" aria-label="Darwizzy Wirtzzy, transfer desk"><span class="brand-mark" aria-hidden="true">dw.</span><span>Darwizzy<br>Wirtzzy</span></a>
+    <nav aria-label="Workspace sections"><a href="#workspace">Valuations</a><a href="#ledger">Model ledger</a><a href="#coverage">Coverage</a><a href="#evidence">Run evidence</a></nav>
+    <span class="offline-label">Local workspace</span>
+  </header>
+  <main>
+    <section class="desk-heading" aria-labelledby="page-title">
+      <div><h1 id="page-title">The transfer desk.</h1><p>Football identities. Measured valuations.</p></div>
+      <div class="season-stamp"><span>Evaluation season</span><strong id="season-stamp">Waiting for saved results</strong></div>
+    </section>
+    <p id="integrity" class="notice" role="status">Checking the saved-run display…</p>
+    <noscript><p class="notice error">Enable JavaScript to explore this local workspace. The saved JSON results remain available in the original run directory.</p></noscript>
+    <div id="report-content" hidden>
+      <section id="workspace" class="workspace" aria-label="Player valuation workspace">
+        <aside class="roster" aria-labelledby="roster-heading">
+          <div class="roster-heading"><h2 id="roster-heading">Player register</h2><span id="player-count"></span></div>
+          <div class="filters">
+            <label class="search-label" for="player-search">Find a player<input id="player-search" type="search" placeholder="Name or stable player ID" autocomplete="off"></label>
+            <div class="filter-pair"><label for="club-filter">Club<select id="club-filter"><option value="">All clubs</option></select></label><label for="position-filter">Position<select id="position-filter"><option value="">All positions</option></select></label></div>
+            <label for="season-filter">Season<select id="season-filter"><option value="">All seasons</option></select></label>
+            <button type="button" class="text-button" id="reset-filters">Reset filters</button>
+          </div>
+          <p id="search-count" class="roster-caption" role="status" aria-live="polite"></p>
+          <div class="register-head" aria-hidden="true"><span>Player / cutoff club</span><span>Reference</span></div>
+          <ul id="player-list" class="player-list" aria-label="Choose a player-season"></ul>
+          <p id="empty-search" class="empty-state" hidden>No player-seasons match these filters. Try a shorter name or reset the filters.</p>
+        </aside>
+        <article class="dossier" aria-labelledby="selected-name">
+          <div class="dossier-top"><span id="selection-context">Player dossier</span><label for="model-select">Estimator<select id="model-select"><option value="median">Position median</option><option value="ridge">Ridge · alpha 1</option></select></label></div>
+          <div id="detail-empty" class="empty-state" hidden>Choose a player-season from the register to open their valuation.</div>
+          <div id="selected-detail">
+            <div class="identity-panel"><div class="identity-copy"><p id="selected-club" class="club-name"></p><h2 id="selected-name"></h2><p id="selected-role" class="player-role"></p><dl class="identity-facts"><div><dt>Season</dt><dd id="selected-season"></dd></div><div><dt>Age at cutoff</dt><dd id="selected-age"></dd></div><div><dt>Player ID</dt><dd id="selected-id"></dd></div></dl></div><div id="portrait" class="portrait"></div></div>
+            <p id="photo-caption" class="photo-caption"></p>
+            <div class="value-ticket"><div class="estimate-line"><span id="estimate-label">Position median estimate</span><strong id="estimate-value" class="primary-value"></strong><span id="estimate-state"></span></div><div class="reference-line"><div><span>Dated market reference</span><strong id="reference-value"></strong><small id="reference-date"></small></div><div><span>Signed gap</span><strong id="gap-value"></strong><small>Estimate minus reference</small></div></div></div>
+            <p id="status-reason" class="status-reason"></p>
+            <dl class="football-totals"><div><dt>Minutes</dt><dd id="selected-minutes"></dd></div><div><dt>Goals</dt><dd id="selected-goals"></dd></div><div><dt>Assists</dt><dd id="selected-assists"></dd></div><div><dt>Feature cutoff</dt><dd id="selected-cutoff"></dd></div></dl>
+            <section class="fee-section" aria-labelledby="fee-heading"><div class="section-title"><h3 id="fee-heading">Reported transfer fee</h3><span>Optional context</span></div><strong id="fee-value"></strong><p id="fee-detail"></p><p id="fee-source" class="secondary"></p><p class="secondary">A later permanent-transfer fee is separate from the model’s historical market-reference target.</p></section>
+          </div>
+        </article>
+      </section>
+      <section id="ledger" class="ledger section-block" aria-labelledby="ledger-heading">
+        <div class="section-heading"><div><h2 id="ledger-heading">The model ledger</h2><p>Errors against dated references, using saved predictions.</p></div><p id="paired-caption" class="denominator"></p></div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Estimator error comparison"><table><caption>Shared paired-player comparison</caption><thead><tr><th scope="col">Estimator</th><th scope="col">Paired / available</th><th scope="col">Mean absolute error</th><th scope="col">Median absolute error</th><th scope="col">Mean signed error</th></tr></thead><tbody id="model-ledger"></tbody></table></div>
+        <p id="overlap-caption" class="sensitivity-caption"></p>
+        <div class="ledger-details"><section aria-labelledby="misses-heading"><h3 id="misses-heading">Largest misses</h3><p class="secondary" id="misses-caption"></p><ol id="largest-misses" class="miss-list"></ol></section><section aria-labelledby="groups-heading"><div class="section-title"><h3 id="groups-heading">Subgroup counts</h3><label for="group-select">Group by<select id="group-select"><option value="club">Club</option><option value="position">Position</option><option value="age">Age</option><option value="minutes">Minutes</option></select></label></div><p class="secondary">Counts and errors for the selected estimator’s scored rows.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Subgroup coverage"><table><thead><tr><th scope="col">Group</th><th scope="col">Scored / candidate</th><th scope="col">MAE</th></tr></thead><tbody id="subgroup-table"></tbody></table></div></section></div>
+      </section>
+      <section id="coverage" class="section-block coverage-section" aria-labelledby="coverage-heading">
+        <div class="section-heading"><div><h2 id="coverage-heading">Coverage, with the gaps.</h2><p id="coverage-basis"></p></div><p id="coverage-total" class="denominator"></p></div>
+        <dl id="coverage-counts" class="coverage-counts"></dl>
+        <p id="coverage-explanation" class="secondary"></p>
+        <details><summary>Inspect every player-season disposition</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Player-season dispositions"><table><thead><tr><th scope="col">Player</th><th scope="col">Season / club</th><th scope="col">Disposition</th><th scope="col">Reason</th></tr></thead><tbody id="coverage-table"></tbody></table></div></details>
+        <p id="photo-coverage" class="secondary"></p>
+        <details id="photo-gaps"><summary id="photo-gap-summary">Inspect missing portraits</summary><div class="portrait-gap-scroll" tabindex="0" role="region" aria-label="Identities with missing authentic portraits"><ul id="photo-gap-list" class="portrait-gap-list"></ul></div></details>
+      </section>
+      <section id="evidence" class="section-block evidence-section" aria-labelledby="evidence-heading"><div><h2 id="evidence-heading">A run you can account for.</h2><p>This workspace reads an immutable saved result. Switching players or estimators does not refit a model or request football data.</p><p id="evidence-timing" class="secondary"></p><details><summary>Run identity and integrity</summary><dl id="evidence-data" class="evidence-data"></dl></details></div><aside class="methodology"><h3>Read the number correctly.</h3><p>The position median is the default estimator. Optional Ridge uses fixed alpha 1 and historical training-only preprocessing.</p><p>A market reference is a published estimate, not a sale price. Signed gaps are model estimate minus reference.</p><p>Retrospective results describe only these inputs. Source publication and revision timing may be unverified; absent players and unsupported roles limit coverage. These errors do not establish league-wide or prospective accuracy.</p></aside></section>
+      <footer><span class="footer-brand">Darwizzy Wirtzzy</span><span>Football valuation, with the working shown.</span><a href="#workspace">Back to player register</a></footer>
+    </div>
+  </main>
+  <script id="report-data" type="application/json" data-sha256="__REPORT_SHA256__">__REPORT_JSON__</script>
+</body>
+</html>

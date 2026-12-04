@@ -1,0 +1,3 @@
+include README.md pyproject.toml requirements-model-win-py315.txt
+include examples/fictional_player_seasons.csv examples/fictional_regression_seasons.csv examples/fictional_context.json
+include docs/workspace.md ci/check.py

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "snapshot_date": "2026-09-01",
+  "photos": [],
+  "fees": [{
+    "player_id": "fictional-001",
+    "season": "2025/26",
+    "transfers": [{
+      "player_id": "fictional-001",
+      "date": "2026-08-03",
+      "type": "permanent",
+      "origin": "Cloudbridge FC",
+      "destination": "Harbour Athletic",
+      "fee_status": "known",
+      "currency": "EUR",
+      "amount_eur": "24000000.00",
+      "basis": "guaranteed",
+      "source": "Fictional club announcement; demonstration only",
+      "identity_verified": true,
+      "record_verified": true
+    }]
+  }]
+}

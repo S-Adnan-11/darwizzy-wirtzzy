@@ -17,3 +17,6 @@ darwizzy-wirtzzy = "darwizzy_wirtzzy.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["darwizzy_wirtzzy*"]
+
+[tool.setuptools.package-data]
+darwizzy_wirtzzy = ["static/*.html", "static/*.css", "static/*.js", "static/*.ttf", "static/OFL.txt"]

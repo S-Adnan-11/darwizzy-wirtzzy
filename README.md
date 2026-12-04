@@ -1,15 +1,41 @@
 # darwizzy-wirtzzy
 
-A small offline workflow for estimating historical football player values. Fit a
-median reference value for each broad position on earlier seasons, then evaluate
-it on a later season and look up an individual player-season. An optional Ridge
-model adds age and season totals for comparison; the position median stays the
-default.
+An offline football valuation desk: find a player-season, compare a historical
+market-reference estimate with its dated EUR reference, and inspect measured
+errors in a local browser workspace. Position median remains the default;
+fixed Ridge alpha 1 is an optional comparison.
 
-**Every player, club and valuation in the example is fictional.** The example
-demonstrates the workflow; its errors say nothing about real football accuracy.
-The default workflow uses Python's standard library. Model fitting and lookups
-make no network requests.
+**Every player, club and valuation in the examples is fictional.** Example errors
+say nothing about real football accuracy. The base CLI and browser report use
+Python's standard library. The generated workspace opens directly from disk,
+uses local assets, and makes no external requests. No server, Node installation,
+login or cloud account is needed to use it.
+
+## Install and open the fictional workspace
+
+Use Python 3.11 or later. From a clean checkout:
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install .
+.venv/Scripts/python.exe -m darwizzy_wirtzzy validate --input examples/fictional_player_seasons.csv
+.venv/Scripts/python.exe -m darwizzy_wirtzzy players --input examples/fictional_player_seasons.csv --season 2025/26 --name Arlo
+.venv/Scripts/python.exe -m darwizzy_wirtzzy lookup --input examples/fictional_player_seasons.csv --season 2025/26 --player-id fictional-001 --format json
+New-Item -ItemType Directory -Force reports
+.venv/Scripts/python.exe -m darwizzy_wirtzzy evaluate --input examples/fictional_player_seasons.csv --season 2025/26 --save-run reports/fictional-run --format json
+.venv/Scripts/python.exe -m darwizzy_wirtzzy verify-run --run reports/fictional-run
+.venv/Scripts/python.exe -m darwizzy_wirtzzy report --run reports/fictional-run --output reports/fictional-workspace
+Start-Process reports/fictional-workspace/index.html
+```
+
+On macOS/Linux, use `.venv/bin/python`, `mkdir -p reports`, then open the
+`index.html` file in your browser. The installed `darwizzy-wirtzzy` entry point
+accepts the same commands as `python -m darwizzy_wirtzzy`.
+
+Runs and reports refuse existing destinations. Choose a new directory when
+repeating the example. Neither directory belongs in source control. The
+[workspace guide](docs/workspace.md) describes the saved-run contract, optional
+portrait/fee context, coverage, methodology and troubleshooting.
 
 ## Run locally
 
@@ -127,73 +153,6 @@ $result.schema_version  # 1
 $result.models.median.mean_absolute_error_eur  # 1666666.67
 ```
 
-## Validate and discover players
-
-Preflight checks the complete CSV before fitting. Discovery filters its stable
-player-season keys without fitting or networking:
-
-```powershell
-python -m darwizzy_wirtzzy validate --input examples/fictional_player_seasons.csv
-python -m darwizzy_wirtzzy players --input examples/fictional_player_seasons.csv --season 2025/26 --name Arlo
-python -m darwizzy_wirtzzy players --input examples/fictional_player_seasons.csv --club "Cloudbridge FC" --position Forward
-```
-
-Both commands return compact schema-version-1 JSON. Name matching uses a
-case-insensitive substring; club matching uses a case-insensitive exact name.
-Position and season match exactly. Results sort by season then ID. Duplicate
-names remain separate choices; use the returned ID and season for lookup.
-No match returns `match_count: 0` and an empty `players` list. Validation reports
-CSV rows and true-zero minutes, without claiming supplier qualification or
-counting players absent from the file.
-
-## Save and verify a run
-
-Save results explicitly into a new directory. Its parent must already exist;
-existing output is refused. No output file is written by ordinary evaluation.
-
-```powershell
-python -m darwizzy_wirtzzy evaluate --input examples/fictional_player_seasons.csv --season 2025/26 --format json --save-run fictional-run
-python -m darwizzy_wirtzzy verify-run --run fictional-run
-python -m darwizzy_wirtzzy lookup-run --run fictional-run --season 2025/26 --player-id fictional-001
-```
-
-`--save-run` preserves evaluation stdout and writes three plain JSON files:
-
-| File | Recorded evidence |
-| --- | --- |
-| `input.json` | Canonical validated input rows, including historical training rows |
-| `result.json` | Holdout identities, unrounded predictions and display amounts, paired keys, metrics, largest misses and subgroup counts |
-| `manifest.json` | Raw/canonical input and result SHA-256 digests, its own digest, UTC creation time, split keys, estimator settings, implementation hashes and environment versions |
-
-Each estimator is fitted once per evaluation; every presentation uses those
-predictions. Saved results retain single-model and paired denominators, club,
-position, age and minutes groups, and training-ID overlap. Unseen-to-fit
-sensitivity uses the same predictions without refitting. All zero-denominator
-metrics are null. The canonical numerical result digest is stable across input
-row order; raw-file digests and run timestamps may differ. External numerical
-replay records a relative tolerance of `1e-8`; EUR display uses half-up cents.
-
-Verification checks digests, schemas, identities, settings, split/paired keys,
-recorded predictions and metrics. It never fits or calls an API. Digests detect
-corruption and establish internal consistency; they are not signatures or proof
-of who created a run. Keep runs from trusted sources. Verification does not
-establish supplier provenance, independence or model accuracy. `lookup-run`
-reads only verified saved predictions. A model absent from a saved run requires
-creating a new run with that estimator; installing the model extra is unnecessary
-for reading a recorded Ridge result.
-
-With the optional model extra installed, add `--compare --save-run another-run`
-to evaluate both fixed models. Settings and numerical predictions are plain data;
-no pickle, joblib object or executable model is loaded. Runs include the supplied
-input rows, so keep private inputs and real-data runs outside the repository.
-
-A complete run is staged before publication. Interrupted writes leave no partial
-saved run; an interrupted publisher can leave a sibling lock or staging directory.
-Choose a fresh destination after checking the interrupted process rather than
-overwriting an existing result. Tampered, incomplete and oversized runs exit 2
-with empty stdout and an actionable stderr message. Each saved JSON file is
-limited to 64 MiB.
-
 ## CSV contract
 
 The CSV header must contain exactly these fields. Each field is required.
@@ -210,10 +169,7 @@ The CSV header must contain exactly these fields. Each field is required.
 | `reference_eur` | Positive EUR amount, at most two decimal places and at most 1 trillion |
 
 Blank or missing fields, extra cells, duplicate keys, invalid dates and invalid
-numbers reject the whole input with the CSV line number. Input is bounded to
-64 MiB and 100,000 rows. Identity text is limited to 512 characters; dates and
-amount text to 128. Unsafe control characters are rejected. Unicode, quotes,
-newlines and tabs retain the existing escaped-JSON behavior. Zero goals and assists
+numbers reject the whole input with the CSV line number. Zero goals and assists
 are valid values. Zero-minute rows remain visible in holdout counts and lookups
 but do not train or score. Lookups for these return `zero_minutes` and null
 estimate/gap. A position without training examples returns
@@ -226,8 +182,8 @@ historical training rows is an error.
 Training uses only seasons strictly earlier than the requested season. Training
 references must also be available by the earliest feature cutoff in that holdout,
 so a late historical label cannot leak into the experiment. The requested season
-is held out in full; later seasons cannot affect fitting. Evaluation stdout is deterministic
-and has no timestamps; saved-run manifests record their creation time. Age and season totals are validated for future models;
+is held out in full; later seasons cannot affect fitting. Calculation outputs are deterministic. Saved-run manifests add a UTC creation
+time; canonical numerical result digests exclude that metadata. Age and season totals are validated for future models;
 this baseline uses only position and historical reference amounts.
 
 Reference valuations are estimates, not observed sale prices. Real-data source
@@ -284,7 +240,8 @@ skipped by both models; lookups retain `zero_minutes` and
 paired rows and null MAEs. Ridge requires at least two eligible historical rows
 to fit, which is only a computational minimum. It does not establish sufficient
 data for a useful real-world estimate. The initial alpha is fixed, and the
-holdout is for evaluation, not tuning. Estimators stay in memory; plain-data run output is written only with `--save-run`.
+holdout is for evaluation, not tuning. Estimators stay in memory; no pickle or joblib model is loaded or written.
+Only an explicit `--save-run` writes plain input/result/manifest data.
 
 ## Functional CI
 

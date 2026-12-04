@@ -37,11 +37,18 @@ def main(argv: list[str] | None = None) -> int:
     saved_lookup.add_argument("--player-id", required=True, help="Stable player ID")
     saved_lookup.add_argument("--season", required=True, help="Saved evaluation season")
     saved_lookup.add_argument("--model", choices=("median", "ridge"), default="median")
+    report = actions.add_parser("report", help="Create a local browser workspace from verified saved results")
+    report.add_argument("--run", required=True, help="Saved run directory; never refits a model")
+    report.add_argument("--output", required=True, help="New report directory in an existing parent")
+    report.add_argument("--context", help="Optional local verified portrait, coverage and transfer-context JSON")
     args = parser.parse_args(argv)
     if args.action == "evaluate" and args.compare and args.model != "median":
         parser.error("--compare evaluates both models; omit --model")
     try:
-        if args.action == "lookup-run":
+        if args.action == "report":
+            from .report import generate_report
+            output = json.dumps(generate_report(args.run, args.output, args.context), sort_keys=True, ensure_ascii=True, allow_nan=False)
+        elif args.action == "lookup-run":
             from .runs import lookup_run
             output = json.dumps(lookup_run(args.run, args.player_id, args.season, args.model), sort_keys=True, ensure_ascii=True, allow_nan=False)
         elif args.action == "verify-run":
